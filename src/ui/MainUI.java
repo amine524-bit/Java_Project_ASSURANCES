@@ -14,113 +14,163 @@ import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.stage.Stage;
 import model.*;
-import service.VehiculeService;  // ← AJOUTER
-
-
 import service.*;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.List;
 
 public class MainUI extends Application {
 
-    // Services
-    private ClientService   clientService   = new ClientService();
-    private ContratService  contratService  = new ContratService();
-    private VehiculeService vehiculeService = new VehiculeService();
+    // ─── SERVICES ─────────────────────────────────────────────────────────────
+    private final ClientService   clientService   = new ClientService();
+    private final ContratService  contratService  = new ContratService();
+    private final VehiculeService vehiculeService = new VehiculeService();
+    private final PaiementService paiementService = new PaiementService();
+    private final SinistreService sinistreService = new SinistreService();
 
-    // Données affichées
-    private ObservableList<String> clientsData   = FXCollections.observableArrayList();
-    private ObservableList<String> contratsData  = FXCollections.observableArrayList();
+    // ─── DONNÉES OBSERVABLES ─────────────────────────────────────────────────
+    private final ObservableList<String> clientsData   = FXCollections.observableArrayList();
+    private final ObservableList<String> vehiculesData = FXCollections.observableArrayList();
+    private final ObservableList<String> contratsData  = FXCollections.observableArrayList();
+    private final ObservableList<String> paiementsData = FXCollections.observableArrayList();
+    private final ObservableList<String> sinistresData = FXCollections.observableArrayList();
 
-    // Champs formulaire client
-    private TextField nomField       = new TextField();
-    private TextField emailField     = new TextField();
-    private TextField telField       = new TextField();
-    private TextField adresseField   = new TextField();
+    // ─── CHAMPS CLIENT ────────────────────────────────────────────────────────
+    private final TextField nomField     = new TextField();
+    private final TextField emailField   = new TextField();
+    private final TextField telField     = new TextField();
+    private final TextField adresseField = new TextField();
+    private int clientIdEnEdition = -1;
 
-    // Champs formulaire véhicule
-    private TextField immatField     = new TextField();
-    private TextField marqueField    = new TextField();
-    private TextField modeleField    = new TextField();
-    private TextField valNeufField   = new TextField();
-    private TextField valVenaleField = new TextField();
-    private CheckBox  leasingCheck   = new CheckBox("Leasing");
-    private CheckBox  neufCheck      = new CheckBox("Neuf");
+    // ─── CHAMPS VÉHICULE ──────────────────────────────────────────────────────
+    private final TextField immatField     = new TextField();
+    private final TextField marqueField    = new TextField();
+    private final TextField modeleField    = new TextField();
+    private final TextField valNeufField   = new TextField();
+    private final TextField valVenaleField = new TextField();
+    private final CheckBox  leasingCheck   = new CheckBox("Leasing");
+    private final CheckBox  neufCheck      = new CheckBox("Neuf");
+    private boolean vehiculeEnEdition = false;
 
-    // Champs formulaire contrat
-    private ComboBox<String> typeContratBox = new ComboBox<>();
-    private ComboBox<String> clientBox      = new ComboBox<>();
-    private ComboBox<String> vehiculeBox    = new ComboBox<>();
+    // ─── CHAMPS CONTRAT ───────────────────────────────────────────────────────
+    private final ComboBox<String> typeContratBox = new ComboBox<>();
+    private final ComboBox<String> clientBox      = new ComboBox<>();
+    private final ComboBox<String> vehiculeBox    = new ComboBox<>();
+    private final ListView<String> garantiesListView = new ListView<>();
 
-    // Listes
-    private ListView<String> clientsListView  = new ListView<>(clientsData);
-    private ListView<String> contratsListView = new ListView<>(contratsData);
+    // ─── CHAMPS PAIEMENT ──────────────────────────────────────────────────────
+    private final ComboBox<String> contratPaiBox  = new ComboBox<>();
+    private final TextField        montantField   = new TextField();
 
-    // Label status
-    private Label statusLabel = new Label("");
+    // ─── CHAMPS SINISTRE ──────────────────────────────────────────────────────
+    private final ComboBox<String> contratSinBox  = new ComboBox<>();
+    private final TextArea         descSinField   = new TextArea();
 
+    // ─── LISTES ───────────────────────────────────────────────────────────────
+    private final ListView<String> clientsListView  = new ListView<>(clientsData);
+    private final ListView<String> vehiculesListView= new ListView<>(vehiculesData);
+    private final ListView<String> contratsListView = new ListView<>(contratsData);
+    private final ListView<String> paiementsListView= new ListView<>(paiementsData);
+    private final ListView<String> sinistresListView= new ListView<>(sinistresData);
+
+    // ─── BOUTONS dynamiques ───────────────────────────────────────────────────
+    private Button ajouterClientBtn;
+    private Button ajouterVehiculeBtn;
+
+    // ─── STATUS ───────────────────────────────────────────────────────────────
+    private final Label statusLabel = new Label("");
+
+    // ══════════════════════════════════════════════════════════════════════════
     @Override
     public void start(Stage primaryStage) {
-        primaryStage.setTitle("Gestion Assurance");
+        primaryStage.setTitle("🏦 Gestion Assurance");
 
-        // Layout principal
         TabPane tabPane = new TabPane();
         tabPane.getTabs().addAll(
                 creerOngletClients(),
                 creerOngletVehicules(),
-                creerOngletContrats()
+                creerOngletContrats(),
+                creerOngletPaiements(),
+                creerOngletSinistres()
         );
 
-        // Status bar en bas
         statusLabel.setFont(Font.font("Arial", FontWeight.BOLD, 13));
-        statusLabel.setPadding(new Insets(5, 10, 5, 10));
+        statusLabel.setPadding(new Insets(6, 12, 6, 12));
 
         VBox root = new VBox(tabPane, statusLabel);
         VBox.setVgrow(tabPane, Priority.ALWAYS);
 
-        Scene scene = new Scene(root, 850, 600);
+        Scene scene = new Scene(root, 950, 680);
         primaryStage.setScene(scene);
         primaryStage.show();
 
-        // Charger les données au démarrage
-        rafraichirClients();
-        rafraichirContrats();
+        rafraichirTout();
     }
 
-    // ─── ONGLET CLIENTS ───────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
+    // ─── ONGLET CLIENTS ───────────────────────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
     private Tab creerOngletClients() {
         Tab tab = new Tab("👤 Clients");
         tab.setClosable(false);
 
-        // Formulaire
         nomField.setPromptText("Nom complet");
         emailField.setPromptText("Email");
         telField.setPromptText("Téléphone");
         adresseField.setPromptText("Adresse");
 
-        GridPane form = new GridPane();
-        form.setHgap(10); form.setVgap(10);
-        form.setPadding(new Insets(15));
+        GridPane form = buildGrid();
         form.addRow(0, new Label("Nom :"),     nomField);
         form.addRow(1, new Label("Email :"),   emailField);
         form.addRow(2, new Label("Tél :"),     telField);
         form.addRow(3, new Label("Adresse :"), adresseField);
 
-        Button ajouterBtn   = new Button("➕ Ajouter Client");
+        ajouterClientBtn = new Button("➕ Ajouter Client");
+        Button modifierBtn  = new Button("✏️ Modifier");
         Button supprimerBtn = new Button("🗑 Supprimer");
+        Button annulerBtn   = new Button("✖ Annuler");
+        annulerBtn.setVisible(false);
 
-        ajouterBtn.setOnAction(e -> ajouterClient());
+        ajouterClientBtn.setOnAction(e -> ajouterClient());
+
+        modifierBtn.setOnAction(e -> {
+            String sel = clientsListView.getSelectionModel().getSelectedItem();
+            if (sel == null) { afficherErreur("Sélectionne un client !"); return; }
+            int id = extraireId(sel);
+            try {
+                Client c = clientService.chercherParId(id);
+                if (c == null) return;
+                nomField.setText(c.getNom());
+                emailField.setText(c.getEmail());
+                telField.setText(c.getTelephone());
+                adresseField.setText(c.getAdresse());
+                clientIdEnEdition = id;
+                ajouterClientBtn.setText("💾 Enregistrer modification");
+                annulerBtn.setVisible(true);
+            } catch (SQLException ex) { afficherErreur(ex.getMessage()); }
+        });
+
         supprimerBtn.setOnAction(e -> supprimerClient());
 
-        HBox boutons = new HBox(10, ajouterBtn, supprimerBtn);
+        annulerBtn.setOnAction(e -> {
+            viderChampClient();
+            clientIdEnEdition = -1;
+            ajouterClientBtn.setText("➕ Ajouter Client");
+            annulerBtn.setVisible(false);
+        });
+
+        // Override ajouter pour gérer aussi la modification
+        ajouterClientBtn.setOnAction(e -> {
+            if (clientIdEnEdition >= 0) modifierClientAction(annulerBtn);
+            else ajouterClient();
+        });
+
+        HBox boutons = new HBox(8, ajouterClientBtn, modifierBtn, supprimerBtn, annulerBtn);
         boutons.setPadding(new Insets(0, 15, 10, 15));
 
-        // Liste
-        clientsListView.setPrefHeight(300);
-        Label listLabel = new Label("Liste des clients :");
-        listLabel.setPadding(new Insets(5, 15, 0, 15));
-        listLabel.setFont(Font.font("Arial", FontWeight.BOLD, 13));
+        Label listLabel = sectionLabel("Liste des clients :");
+        clientsListView.setPrefHeight(280);
 
         VBox content = new VBox(10, form, boutons, listLabel, clientsListView);
         content.setPadding(new Insets(10));
@@ -128,40 +178,84 @@ public class MainUI extends Application {
         return tab;
     }
 
-    // ─── ONGLET VÉHICULES ─────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
+    // ─── ONGLET VÉHICULES ─────────────────────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
     private Tab creerOngletVehicules() {
         Tab tab = new Tab("🚗 Véhicules");
         tab.setClosable(false);
 
-        immatField.setPromptText("Immatriculation ex: 100TU1234");
+        immatField.setPromptText("ex: 100TU1234");
         marqueField.setPromptText("Marque");
         modeleField.setPromptText("Modèle");
         valNeufField.setPromptText("Valeur à neuf (DT)");
         valVenaleField.setPromptText("Valeur vénale (DT)");
 
-        GridPane form = new GridPane();
-        form.setHgap(10); form.setVgap(10);
-        form.setPadding(new Insets(15));
-        form.addRow(0, new Label("Immat :"),      immatField);
-        form.addRow(1, new Label("Marque :"),     marqueField);
-        form.addRow(2, new Label("Modèle :"),     modeleField);
-        form.addRow(3, new Label("Val. neuf :"),  valNeufField);
-        form.addRow(4, new Label("Val. vénale :"),valVenaleField);
+        GridPane form = buildGrid();
+        form.addRow(0, new Label("Immat :"),       immatField);
+        form.addRow(1, new Label("Marque :"),      marqueField);
+        form.addRow(2, new Label("Modèle :"),      modeleField);
+        form.addRow(3, new Label("Val. neuf :"),   valNeufField);
+        form.addRow(4, new Label("Val. vénale :"), valVenaleField);
         form.addRow(5, leasingCheck, neufCheck);
 
-        Button ajouterBtn = new Button("➕ Ajouter Véhicule");
-        ajouterBtn.setOnAction(e -> ajouterVehicule());
+        ajouterVehiculeBtn = new Button("➕ Ajouter Véhicule");
+        Button modifierBtn  = new Button("✏️ Modifier");
+        Button supprimerBtn = new Button("🗑 Supprimer");
+        Button annulerBtn   = new Button("✖ Annuler");
+        annulerBtn.setVisible(false);
 
-        HBox boutons = new HBox(10, ajouterBtn);
+        ajouterVehiculeBtn.setOnAction(e -> {
+            if (vehiculeEnEdition) modifierVehiculeAction(annulerBtn);
+            else ajouterVehicule();
+        });
+
+        modifierBtn.setOnAction(e -> {
+            String sel = vehiculesListView.getSelectionModel().getSelectedItem();
+            if (sel == null) { afficherErreur("Sélectionne un véhicule !"); return; }
+            String immat = sel.split("\\|")[0].trim();
+            try {
+                Vehicule v = vehiculeService.chercherParImmat(immat);
+                if (v == null) return;
+                immatField.setText(v.getImmatriculation());
+                immatField.setEditable(false); // immat non modifiable
+                marqueField.setText(v.getMarque());
+                modeleField.setText(v.getModele());
+                valNeufField.setText(String.valueOf(v.getValeurANeuf()));
+                valVenaleField.setText(String.valueOf(v.getValeurVenale()));
+                leasingCheck.setSelected(v.isLeasing());
+                neufCheck.setSelected(v.isEstNeuf());
+                vehiculeEnEdition = true;
+                ajouterVehiculeBtn.setText("💾 Enregistrer modification");
+                annulerBtn.setVisible(true);
+            } catch (SQLException ex) { afficherErreur(ex.getMessage()); }
+        });
+
+        supprimerBtn.setOnAction(e -> supprimerVehicule());
+
+        annulerBtn.setOnAction(e -> {
+            viderChampVehicule();
+            vehiculeEnEdition = false;
+            immatField.setEditable(true);
+            ajouterVehiculeBtn.setText("➕ Ajouter Véhicule");
+            annulerBtn.setVisible(false);
+        });
+
+        HBox boutons = new HBox(8, ajouterVehiculeBtn, modifierBtn, supprimerBtn, annulerBtn);
         boutons.setPadding(new Insets(0, 15, 10, 15));
 
-        VBox content = new VBox(10, form, boutons);
+        Label listLabel = sectionLabel("Liste des véhicules :");
+        vehiculesListView.setPrefHeight(230);
+
+        VBox content = new VBox(10, form, boutons, listLabel, vehiculesListView);
         content.setPadding(new Insets(10));
         tab.setContent(content);
         return tab;
     }
 
-    // ─── ONGLET CONTRATS ──────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
+    // ─── ONGLET CONTRATS ──────────────────────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
     private Tab creerOngletContrats() {
         Tab tab = new Tab("📄 Contrats");
         tab.setClosable(false);
@@ -174,9 +268,21 @@ public class MainUI extends Application {
         clientBox.setPromptText("Choisir client");
         vehiculeBox.setPromptText("Choisir véhicule");
 
-        GridPane form = new GridPane();
-        form.setHgap(10); form.setVgap(10);
-        form.setPadding(new Insets(15));
+        // ── Garanties (multi-sélection) ──
+        garantiesListView.getItems().addAll(
+                "BRIS_DE_GLACE — 80 DT",
+                "INCENDIE_VOL — 150 DT",
+                "ASSISTANCE_24H — 60 DT",
+                "PACK_PRO — 200 DT",
+                "TIERCE_CONDUCTEUR — 90 DT",
+                "CATASTROPHES_NAT — 70 DT"
+        );
+        garantiesListView.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
+        garantiesListView.setPrefHeight(130);
+
+        Label garantiesLabel = sectionLabel("Garanties optionnelles (Ctrl+clic pour multi-sélection) :");
+
+        GridPane form = buildGrid();
         form.addRow(0, new Label("Type :"),     typeContratBox);
         form.addRow(1, new Label("Client :"),   clientBox);
         form.addRow(2, new Label("Véhicule :"), vehiculeBox);
@@ -185,27 +291,109 @@ public class MainUI extends Application {
         Button rafraichirBtn = new Button("🔄 Rafraîchir");
 
         creerBtn.setOnAction(e -> creerContrat());
-        rafraichirBtn.setOnAction(e -> {
-            rafraichirClients();
-            rafraichirContrats();
-        });
+        rafraichirBtn.setOnAction(e -> rafraichirTout());
 
-        HBox boutons = new HBox(10, creerBtn, rafraichirBtn);
+        HBox boutons = new HBox(8, creerBtn, rafraichirBtn);
         boutons.setPadding(new Insets(0, 15, 10, 15));
 
-        Label listLabel = new Label("Liste des contrats :");
-        listLabel.setPadding(new Insets(5, 15, 0, 15));
-        listLabel.setFont(Font.font("Arial", FontWeight.BOLD, 13));
+        Label listLabel = sectionLabel("Liste des contrats :");
+        contratsListView.setPrefHeight(200);
 
-        contratsListView.setPrefHeight(300);
-
-        VBox content = new VBox(10, form, boutons, listLabel, contratsListView);
+        VBox content = new VBox(10, form, garantiesLabel, garantiesListView, boutons, listLabel, contratsListView);
         content.setPadding(new Insets(10));
         tab.setContent(content);
         return tab;
     }
 
-    // ─── ACTIONS ──────────────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
+    // ─── ONGLET PAIEMENTS ─────────────────────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
+    private Tab creerOngletPaiements() {
+        Tab tab = new Tab("💰 Paiements");
+        tab.setClosable(false);
+
+        contratPaiBox.setPromptText("Choisir un contrat");
+        montantField.setPromptText("Montant à payer (DT)");
+
+        GridPane form = buildGrid();
+        form.addRow(0, new Label("Contrat :"), contratPaiBox);
+        form.addRow(1, new Label("Montant :"), montantField);
+
+        // Afficher les infos du contrat sélectionné
+        Label infoContrat = new Label("");
+        infoContrat.setFont(Font.font("Arial", FontWeight.BOLD, 12));
+        infoContrat.setTextFill(Color.DARKBLUE);
+
+        contratPaiBox.setOnAction(e -> {
+            String sel = contratPaiBox.getValue();
+            if (sel == null) return;
+            // Extraire le numéro et afficher la prime
+            try {
+                for (Contrat c : contratService.getTousLesContrats()) {
+                    if (sel.startsWith("N°" + c.getNumero())) {
+                        infoContrat.setText("Prime totale : " + c.getPrime() + " DT  |  Client : " + c.getClient().getNom());
+                        montantField.setText(String.valueOf(c.getPrime()));
+                        break;
+                    }
+                }
+            } catch (SQLException ex) { /* ignore */ }
+        });
+
+        Button payerBtn      = new Button("💳 Effectuer Paiement");
+        Button consulterBtn  = new Button("🔍 Voir paiements du contrat");
+
+        payerBtn.setOnAction(e -> effectuerPaiement());
+        consulterBtn.setOnAction(e -> chargerPaiementsContrat());
+
+        HBox boutons = new HBox(8, payerBtn, consulterBtn);
+        boutons.setPadding(new Insets(0, 15, 10, 15));
+
+        Label listLabel = sectionLabel("Historique des paiements :");
+        paiementsListView.setPrefHeight(300);
+
+        VBox content = new VBox(10, form, infoContrat, boutons, listLabel, paiementsListView);
+        content.setPadding(new Insets(10));
+        tab.setContent(content);
+        return tab;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // ─── ONGLET SINISTRES ─────────────────────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
+    private Tab creerOngletSinistres() {
+        Tab tab = new Tab("⚠️ Sinistres");
+        tab.setClosable(false);
+
+        contratSinBox.setPromptText("Choisir un contrat");
+        descSinField.setPromptText("Description du sinistre...");
+        descSinField.setPrefRowCount(4);
+        descSinField.setWrapText(true);
+
+        GridPane form = buildGrid();
+        form.addRow(0, new Label("Contrat :"),     contratSinBox);
+        form.addRow(1, new Label("Description :"), descSinField);
+
+        Button declarerBtn  = new Button("🚨 Déclarer Sinistre");
+        Button consulterBtn = new Button("🔍 Voir sinistres du contrat");
+
+        declarerBtn.setOnAction(e -> declarerSinistre());
+        consulterBtn.setOnAction(e -> chargerSinistresContrat());
+
+        HBox boutons = new HBox(8, declarerBtn, consulterBtn);
+        boutons.setPadding(new Insets(0, 15, 10, 15));
+
+        Label listLabel = sectionLabel("Historique des sinistres :");
+        sinistresListView.setPrefHeight(300);
+
+        VBox content = new VBox(10, form, boutons, listLabel, sinistresListView);
+        content.setPadding(new Insets(10));
+        tab.setContent(content);
+        return tab;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // ─── ACTIONS CLIENTS ──────────────────────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
 
     private void ajouterClient() {
         try {
@@ -218,31 +406,43 @@ public class MainUI extends Application {
                 afficherErreur("Nom et Email sont obligatoires !");
                 return;
             }
-
             clientService.ajouterClient(nom, email, tel, adresse);
             afficherSucces("Client '" + nom + "' ajouté !");
-
-            // Vider les champs
-            nomField.clear(); emailField.clear();
-            telField.clear(); adresseField.clear();
-
+            viderChampClient();
             rafraichirClients();
-
         } catch (SQLException ex) {
-            afficherErreur("Erreur base de données : " + ex.getMessage());
+            afficherErreur("Erreur BDD : " + ex.getMessage());
+        }
+    }
+
+    private void modifierClientAction(Button annulerBtn) {
+        try {
+            String nom     = nomField.getText().trim();
+            String email   = emailField.getText().trim();
+            String tel     = telField.getText().trim();
+            String adresse = adresseField.getText().trim();
+
+            if (nom.isEmpty() || email.isEmpty()) {
+                afficherErreur("Nom et Email sont obligatoires !");
+                return;
+            }
+            clientService.modifierClient(clientIdEnEdition, nom, email, tel, adresse);
+            afficherSucces("Client modifié !");
+            viderChampClient();
+            clientIdEnEdition = -1;
+            ajouterClientBtn.setText("➕ Ajouter Client");
+            annulerBtn.setVisible(false);
+            rafraichirClients();
+        } catch (SQLException ex) {
+            afficherErreur("Erreur BDD : " + ex.getMessage());
         }
     }
 
     private void supprimerClient() {
-        String selection = clientsListView.getSelectionModel().getSelectedItem();
-        if (selection == null) {
-            afficherErreur("Sélectionne un client d'abord !");
-            return;
-        }
-        // Extraire l'id depuis le texte affiché "ID:1 | Nom..."
+        String sel = clientsListView.getSelectionModel().getSelectedItem();
+        if (sel == null) { afficherErreur("Sélectionne un client !"); return; }
         try {
-            int id = Integer.parseInt(selection.split("\\|")[0]
-                    .replace("ID:", "").trim());
+            int id = extraireId(sel);
             clientService.supprimerClient(id);
             afficherSucces("Client supprimé !");
             rafraichirClients();
@@ -251,37 +451,75 @@ public class MainUI extends Application {
         }
     }
 
+    // ══════════════════════════════════════════════════════════════════════════
+    // ─── ACTIONS VÉHICULES ────────────────────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
+
     private void ajouterVehicule() {
         try {
-            String immat    = immatField.getText().trim();
-            String marque   = marqueField.getText().trim();
-            String modele   = modeleField.getText().trim();
-            double valNeuf  = Double.parseDouble(valNeufField.getText().trim());
-            double valVen   = Double.parseDouble(valVenaleField.getText().trim());
-            boolean leasing = leasingCheck.isSelected();
-            boolean neuf    = neufCheck.isSelected();
+            String immat  = immatField.getText().trim();
+            String marque = marqueField.getText().trim();
+            String modele = modeleField.getText().trim();
 
             if (immat.isEmpty() || marque.isEmpty()) {
                 afficherErreur("Immatriculation et Marque sont obligatoires !");
                 return;
             }
+            double valNeuf = parseDouble(valNeufField.getText());
+            double valVen  = parseDouble(valVenaleField.getText());
 
-            vehiculeService.ajouterVehicule(
-                    immat, marque, modele, leasing, neuf, valNeuf, valVen);
+            vehiculeService.ajouterVehicule(immat, marque, modele,
+                    leasingCheck.isSelected(), neufCheck.isSelected(), valNeuf, valVen);
             afficherSucces("Véhicule '" + immat + "' ajouté !");
-
-            immatField.clear(); marqueField.clear(); modeleField.clear();
-            valNeufField.clear(); valVenaleField.clear();
-            leasingCheck.setSelected(false); neufCheck.setSelected(false);
-
+            viderChampVehicule();
             rafraichirVehicules();
-
         } catch (NumberFormatException ex) {
             afficherErreur("Les valeurs doivent être des nombres !");
         } catch (SQLException ex) {
-            afficherErreur("Erreur base de données : " + ex.getMessage());
+            afficherErreur("Erreur BDD : " + ex.getMessage());
         }
     }
+
+    private void modifierVehiculeAction(Button annulerBtn) {
+        try {
+            String immat  = immatField.getText().trim();
+            String marque = marqueField.getText().trim();
+            String modele = modeleField.getText().trim();
+            double valNeuf = parseDouble(valNeufField.getText());
+            double valVen  = parseDouble(valVenaleField.getText());
+
+            vehiculeService.modifierVehicule(immat, marque, modele,
+                    leasingCheck.isSelected(), neufCheck.isSelected(), valNeuf, valVen);
+            afficherSucces("Véhicule modifié !");
+            viderChampVehicule();
+            vehiculeEnEdition = false;
+            immatField.setEditable(true);
+            ajouterVehiculeBtn.setText("➕ Ajouter Véhicule");
+            annulerBtn.setVisible(false);
+            rafraichirVehicules();
+        } catch (NumberFormatException ex) {
+            afficherErreur("Les valeurs doivent être des nombres !");
+        } catch (SQLException ex) {
+            afficherErreur("Erreur BDD : " + ex.getMessage());
+        }
+    }
+
+    private void supprimerVehicule() {
+        String sel = vehiculesListView.getSelectionModel().getSelectedItem();
+        if (sel == null) { afficherErreur("Sélectionne un véhicule !"); return; }
+        try {
+            String immat = sel.split("\\|")[0].trim();
+            vehiculeService.supprimerVehicule(immat);
+            afficherSucces("Véhicule supprimé !");
+            rafraichirVehicules();
+        } catch (SQLException ex) {
+            afficherErreur("Erreur : " + ex.getMessage());
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // ─── ACTIONS CONTRATS ─────────────────────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
 
     private void creerContrat() {
         try {
@@ -294,35 +532,138 @@ public class MainUI extends Application {
                 return;
             }
 
-            TypeContrat type     = TypeContrat.valueOf(typeStr);
-            int clientId         = Integer.parseInt(clientStr.split("\\|")[0]
-                    .replace("ID:", "").trim());
-            Client client        = clientService.chercherParId(clientId);
-            Vehicule vehicule    = vehiculeService.chercherParImmat(immat);
-            String numero        = "C" + System.currentTimeMillis();
+            // Récupérer les garanties sélectionnées
+            List<GarantieOption> options = new ArrayList<>();
+            for (String g : garantiesListView.getSelectionModel().getSelectedItems()) {
+                String nom = g.split("—")[0].trim();
+                options.add(GarantieOption.valueOf(nom));
+            }
 
-            contratService.creerContrat(numero, type, client,
-                    vehicule, new ArrayList<>());
-            afficherSucces("Contrat " + numero + " créé ! Prime : "
-                    + vehicule.getValeurAssurable() + " DT");
+            TypeContrat type    = TypeContrat.valueOf(typeStr);
+            int clientId        = extraireId(clientStr);
+            Client client       = clientService.chercherParId(clientId);
+            String immatPure    = immat.split("\\|")[0].trim();
+            Vehicule vehicule   = vehiculeService.chercherParImmat(immatPure);
+            String numero       = "C" + System.currentTimeMillis();
+
+            Contrat c = contratService.creerContrat(numero, type, client, vehicule, options);
+            afficherSucces("Contrat " + numero + " créé ! Prime : " + c.getPrime() + " DT");
+
+            // Réinitialiser la sélection de garanties
+            garantiesListView.getSelectionModel().clearSelection();
+            typeContratBox.setValue(null);
+            vehiculeBox.setValue(null);
+
             rafraichirContrats();
-
         } catch (ContratException ex) {
             afficherErreur("Règle métier : " + ex.getMessage());
         } catch (SQLException ex) {
-            afficherErreur("Erreur base de données : " + ex.getMessage());
+            afficherErreur("Erreur BDD : " + ex.getMessage());
         }
     }
 
-    // ─── RAFRAÎCHISSEMENT DES LISTES ──────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
+    // ─── ACTIONS PAIEMENTS ────────────────────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
+
+    private void effectuerPaiement() {
+        try {
+            String sel = contratPaiBox.getValue();
+            if (sel == null) { afficherErreur("Choisis un contrat !"); return; }
+            String montantStr = montantField.getText().trim();
+            if (montantStr.isEmpty()) { afficherErreur("Saisis un montant !"); return; }
+
+            double montant = Double.parseDouble(montantStr);
+            // Retrouver le contrat par son numéro
+            Contrat contrat = trouverContratParComboValeur(sel);
+            if (contrat == null) { afficherErreur("Contrat introuvable !"); return; }
+
+            Paiement p = paiementService.effectuerPaiement(contrat, montant);
+            afficherSucces("Paiement de " + montant + " DT effectué ! Soldé : " + (p.estSolde() ? "OUI ✅" : "NON"));
+            montantField.clear();
+            chargerPaiementsContrat();
+        } catch (NumberFormatException ex) {
+            afficherErreur("Montant invalide !");
+        } catch (Exception ex) {
+            afficherErreur("Erreur : " + ex.getMessage());
+        }
+    }
+
+    private void chargerPaiementsContrat() {
+        String sel = contratPaiBox.getValue();
+        if (sel == null) { afficherErreur("Choisis un contrat !"); return; }
+        try {
+            Contrat contrat = trouverContratParComboValeur(sel);
+            if (contrat == null) return;
+            paiementsData.clear();
+            for (Paiement p : paiementService.getPaiementsParContrat(contrat)) {
+                paiementsData.add("💳 " + p.getDatePaiement()
+                        + " | Montant : " + p.getMontantPaye() + " DT"
+                        + " | Soldé : " + (p.estSolde() ? "✅ OUI" : "❌ NON"));
+            }
+            if (paiementsData.isEmpty()) afficherSucces("Aucun paiement pour ce contrat.");
+        } catch (SQLException ex) {
+            afficherErreur("Erreur chargement paiements : " + ex.getMessage());
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // ─── ACTIONS SINISTRES ────────────────────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
+
+    private void declarerSinistre() {
+        try {
+            String sel  = contratSinBox.getValue();
+            String desc = descSinField.getText().trim();
+
+            if (sel == null)    { afficherErreur("Choisis un contrat !"); return; }
+            if (desc.isEmpty()) { afficherErreur("Saisis une description !"); return; }
+
+            Contrat contrat = trouverContratParComboValeur(sel);
+            if (contrat == null) { afficherErreur("Contrat introuvable !"); return; }
+
+            sinistreService.ajouterSinistre(contrat, desc);
+            afficherSucces("Sinistre déclaré pour le contrat " + contrat.getNumero());
+            descSinField.clear();
+            chargerSinistresContrat();
+        } catch (SQLException ex) {
+            afficherErreur("Erreur BDD : " + ex.getMessage());
+        }
+    }
+
+    private void chargerSinistresContrat() {
+        String sel = contratSinBox.getValue();
+        if (sel == null) { afficherErreur("Choisis un contrat !"); return; }
+        try {
+            Contrat contrat = trouverContratParComboValeur(sel);
+            if (contrat == null) return;
+            sinistresData.clear();
+            for (Sinistre s : sinistreService.getSinistresParContrat(contrat)) {
+                sinistresData.add("⚠️ " + s.getDate()
+                        + " | " + s.getDescription());
+            }
+            if (sinistresData.isEmpty()) afficherSucces("Aucun sinistre pour ce contrat.");
+        } catch (SQLException ex) {
+            afficherErreur("Erreur chargement sinistres : " + ex.getMessage());
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // ─── RAFRAÎCHISSEMENT ─────────────────────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
+
+    private void rafraichirTout() {
+        rafraichirClients();
+        rafraichirVehicules();
+        rafraichirContrats();
+    }
 
     private void rafraichirClients() {
         try {
             clientsData.clear();
             clientBox.getItems().clear();
             for (Client c : clientService.getTousLesClients()) {
-                String ligne = "ID:" + c.getId() + " | "
-                        + c.getNom() + " | " + c.getEmail();
+                String ligne = "ID:" + c.getId() + " | " + c.getNom() + " | " + c.getEmail();
                 clientsData.add(ligne);
                 clientBox.getItems().add(ligne);
             }
@@ -333,10 +674,16 @@ public class MainUI extends Application {
 
     private void rafraichirVehicules() {
         try {
+            vehiculesData.clear();
             vehiculeBox.getItems().clear();
             for (Vehicule v : vehiculeService.getTousLesVehicules()) {
-                vehiculeBox.getItems().add(v.getImmatriculation()
-                        + " | " + v.getMarque() + " " + v.getModele());
+                String ligne = v.getImmatriculation() + " | " + v.getMarque()
+                        + " " + v.getModele()
+                        + (v.isLeasing() ? " [LEASING]" : "")
+                        + (v.isEstNeuf() ? " [NEUF]" : " [OCCASION]")
+                        + " | Val: " + v.getValeurAssurable() + " DT";
+                vehiculesData.add(ligne);
+                vehiculeBox.getItems().add(ligne);
             }
         } catch (SQLException ex) {
             afficherErreur("Erreur chargement véhicules : " + ex.getMessage());
@@ -346,19 +693,72 @@ public class MainUI extends Application {
     private void rafraichirContrats() {
         try {
             contratsData.clear();
+            contratPaiBox.getItems().clear();
+            contratSinBox.getItems().clear();
+
             for (Contrat c : contratService.getTousLesContrats()) {
-                contratsData.add("N°" + c.getNumero()
+                String ligne = "N°" + c.getNumero()
                         + " | " + c.getTypeContrat()
                         + " | " + c.getStatut()
                         + " | Prime: " + c.getPrime() + " DT"
-                        + " | Client: " + c.getClient().getNom());
+                        + " | Client: " + c.getClient().getNom()
+                        + " | Véhicule: " + c.getVehicule().getImmatriculation();
+                contratsData.add(ligne);
+                contratPaiBox.getItems().add(ligne);
+                contratSinBox.getItems().add(ligne);
             }
         } catch (SQLException ex) {
             afficherErreur("Erreur chargement contrats : " + ex.getMessage());
         }
     }
 
-    // ─── UTILITAIRES ──────────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
+    // ─── UTILITAIRES ──────────────────────────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
+
+    private GridPane buildGrid() {
+        GridPane g = new GridPane();
+        g.setHgap(10); g.setVgap(10);
+        g.setPadding(new Insets(15));
+        return g;
+    }
+
+    private Label sectionLabel(String text) {
+        Label l = new Label(text);
+        l.setPadding(new Insets(5, 15, 0, 15));
+        l.setFont(Font.font("Arial", FontWeight.BOLD, 13));
+        return l;
+    }
+
+    private int extraireId(String ligne) {
+        return Integer.parseInt(ligne.split("\\|")[0].replace("ID:", "").trim());
+    }
+
+    private double parseDouble(String s) {
+        String val = s.trim();
+        return val.isEmpty() ? 0.0 : Double.parseDouble(val);
+    }
+
+    private void viderChampClient() {
+        nomField.clear(); emailField.clear();
+        telField.clear(); adresseField.clear();
+    }
+
+    private void viderChampVehicule() {
+        immatField.clear(); marqueField.clear(); modeleField.clear();
+        valNeufField.clear(); valVenaleField.clear();
+        leasingCheck.setSelected(false); neufCheck.setSelected(false);
+    }
+
+    /** Retrouve un Contrat depuis la valeur affichée dans une ComboBox */
+    private Contrat trouverContratParComboValeur(String val) throws SQLException {
+        // Le numéro est après "N°" et avant le premier " | "
+        String numero = val.replace("N°", "").split("\\|")[0].trim();
+        for (Contrat c : contratService.getTousLesContrats()) {
+            if (c.getNumero().equals(numero)) return c;
+        }
+        return null;
+    }
 
     private void afficherSucces(String msg) {
         statusLabel.setTextFill(Color.GREEN);

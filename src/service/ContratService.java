@@ -24,18 +24,15 @@ public class ContratService {
                     numero);
         }
 
-        // Calculer la prime
         Contrat contrat = new Contrat(numero, type, client, vehicule, options);
         double prime = contrat.getPrime();
 
-        // Insérer le contrat en base
         String sql = "INSERT INTO contrats "
-                + "(numero, type_contrat, statut, prime, client_id, vehicule_id) "
+                + "(numero, type_contrat, statut, prime, client_id, vehicule_immat) "
                 + "VALUES (?, ?, 'ACTIF', ?, ?, ?)";
 
         Connection conn = DatabaseConnection.getConnection();
-        PreparedStatement ps = conn.prepareStatement(
-                sql, Statement.RETURN_GENERATED_KEYS);
+        PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
 
         ps.setString(1, numero);
         ps.setString(2, type.name());
@@ -44,12 +41,15 @@ public class ContratService {
         ps.setString(5, vehicule.getImmatriculation());
         ps.executeUpdate();
 
-        // Récupérer l'id généré
+        // ✅ Récupérer l'id généré et l'affecter au contrat
         ResultSet rs = ps.getGeneratedKeys();
         int contratId = 0;
-        if (rs.next()) { contratId = rs.getInt(1); }
+        if (rs.next()) {
+            contratId = rs.getInt(1);
+            contrat.setId(contratId); // ← indispensable pour paiements/sinistres
+        }
 
-        // Insérer les options
+        // Insérer les options de garantie
         if (options != null && !options.isEmpty()) {
             String sqlOpt = "INSERT INTO contrat_options VALUES (?, ?)";
             PreparedStatement psOpt = conn.prepareStatement(sqlOpt);
@@ -66,13 +66,14 @@ public class ContratService {
     // Récupérer tous les contrats
     public ArrayList<Contrat> getTousLesContrats() throws SQLException {
         ArrayList<Contrat> contrats = new ArrayList<>();
+
         String sql = "SELECT c.*, "
                 + "u.nom, u.email, u.telephone, u.adresse, "
                 + "v.immatriculation, v.marque, v.modele, "
                 + "v.leasing, v.est_neuf, v.valeur_a_neuf, v.valeur_venale "
                 + "FROM contrats c "
                 + "JOIN utilisateurs u ON c.client_id = u.id "
-                + "JOIN vehicules v ON c.vehicule_id = v.id";
+                + "JOIN vehicules v ON c.vehicule_immat = v.immatriculation";
 
         Connection conn = DatabaseConnection.getConnection();
         Statement st = conn.createStatement();
@@ -95,9 +96,14 @@ public class ContratService {
                     rs.getDouble("valeur_a_neuf"),
                     rs.getDouble("valeur_venale")
             );
+
+            // ✅ Constructeur AVEC id — lit c.id depuis la BDD
             Contrat contrat = new Contrat(
+                    rs.getInt("id"),
                     rs.getString("numero"),
                     TypeContrat.valueOf(rs.getString("type_contrat")),
+                    StatutContrat.valueOf(rs.getString("statut")),
+                    rs.getDouble("prime"),
                     client, vehicule, new ArrayList<>()
             );
             contrats.add(contrat);
